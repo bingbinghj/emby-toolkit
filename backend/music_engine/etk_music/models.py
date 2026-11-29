@@ -16,8 +16,15 @@ from .identity import normalize_media_source, resolve_media_identity
 from .types import MUSIC_ENTITY_ALBUM, MUSIC_ENTITY_ARTIST, MUSIC_ENTITY_RECORDING, MediaSource, MediaType
 class _LyricsfileSafeLoader(yaml.SafeLoader):
     """
-    在 SafeLoader 基础上拒绝 Lyricsfile 规范禁止的重复映射键。
+    使用 YAML 1.2 布尔规则兼容旧歌词，并拒绝重复映射键。
     """
+
+    # 旧 YAML 1.2 序列化器不会引用 no/yes/on/off；歌词中的这些词不是布尔值。
+    # 复制解析规则，不能修改 SafeLoader 影响其他 YAML 配置。
+    yaml_implicit_resolvers = {
+        key: [(tag, pattern) for tag, pattern in rules if tag != "tag:yaml.org,2002:bool"]
+        for key, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
 
     def construct_mapping(
         self, node: MappingNode, deep: bool = False
@@ -40,6 +47,11 @@ class _LyricsfileSafeLoader(yaml.SafeLoader):
         return typing.cast(
             dict[Any, Any], super().construct_mapping(node, deep=deep)
         )
+
+
+_LyricsfileSafeLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
+)
 
 
 def _validate_music_type(value: object) -> None:

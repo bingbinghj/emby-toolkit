@@ -583,6 +583,43 @@ def test_manual_offset_updates_existing_lyricsfile_and_preserves_word_timings(fi
     assert not seed_yaml.samefile(root/'song.lyricsfile.yaml')
 
 
+@pytest.mark.parametrize('extension', ['.lrc', '.txt'])
+@pytest.mark.parametrize('replace_text', [False, True])
+def test_manual_lyrics_edit_accepts_legacy_no_and_preserves_seed(fixture, extension, replace_text):
+    import yaml
+    config, source, root = fixture
+    os.link(source, root/'song.wav')
+    before = source.read_bytes()
+    seed_lyrics = source.with_suffix(extension)
+    seed_lyrics.write_text('[00:01.00]no\n', encoding='utf-8')
+    os.link(seed_lyrics, root/('song'+extension))
+    seed_yaml = source.with_suffix('.lyricsfile.yaml')
+    original = "version: '1.0'\nmetadata: {title: Gee, artist: Singer, instrumental: false}\nlines:\n- text: no\n  start_ms: 1000\n  words: [{text: no, start_ms: 1100, end_ms: 1800}]\n"
+    seed_yaml.write_text(original, encoding='utf-8')
+    os.link(seed_yaml, root/'song.lyricsfile.yaml')
+    text = '[00:02.00]新歌词\n[00:02.00]译文' if replace_text else '[00:02.00]no'
+    data = library.inspect(config, 'song.wav')
+    row = operations.preview(config, {'operation':'edit', 'paths':['song.wav'], 'metadata':{
+        'lyrics':text, 'lyrics_revision':data['lyrics_revision'], 'signature':data['signature'],
+    }})['items'][0]
+    assert row['success'], row
+    assert not row['tag_updates']
+    body = {'item':row, 'operation':'edit', 'execution_id':'aacd-6'}
+    assert operations.execute(config, body)['success']
+    assert operations.execute(config, body)['success']
+    assert (root/'song.lrc').read_text() == text+'\n'
+    actual = yaml.safe_load((root/'song.lyricsfile.yaml').read_text())
+    if replace_text:
+        assert actual['lines'] == [{'text':'新歌词', 'start_ms':2000}, {'text':'译文', 'start_ms':2000}]
+    else:
+        assert actual['lines'][0]['words'] == [{'text':'no', 'start_ms':2100, 'end_ms':2800}]
+    assert source.samefile(root/'song.wav') and source.read_bytes() == before
+    assert seed_yaml.read_text() == original
+    assert seed_lyrics.read_text() == '[00:01.00]no\n'
+    assert not seed_yaml.samefile(root/'song.lyricsfile.yaml')
+    assert not (root/'song.txt').exists()
+
+
 def test_reorganize_is_not_supported(fixture):
     config, source, root = fixture
     os.link(source, root/'song.wav')
