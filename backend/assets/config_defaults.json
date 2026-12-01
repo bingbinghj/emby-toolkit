@@ -138,6 +138,8 @@
   "music_cue_enable": true,
   "music_track_match": "strict",
   "music_metadata_to_simplified": true,
+  "music_artist_canonical_name": false,
+  "music_artist_name_fallback": "zh_then_latin",
   "music_lyrics_to_simplified": false,
   "music_local_cover_enable": true,
   "music_cover_file_patterns": "cover.jpg,cover.jpeg,cover.png,folder.jpg,folder.jpeg,folder.png,front.jpg,front.jpeg,front.png,*.png",

@@ -4,11 +4,11 @@ export const gdSources = [{title:'网易云音乐 · GD 音乐台',value:'gd_net
 export const metadataSources = [...musicSources, ...streamingSources, ...gdSources];
 export const lyricSources = [{title:'网易云音乐',value:'netease'},{title:'QQ 音乐',value:'qqmusic'},{title:'酷狗音乐',value:'kugou'},{title:'酷我音乐',value:'kuwo'},...gdSources,{title:'LRCLIB',value:'lrclib'}];
 export const sourceLabel = source => [...musicSources,...streamingSources,...lyricSources].find(item => item.value === source)?.title || '本地音乐';
-export function musicSearchTerm(item = {}, kind = 'recording') {
+export function musicSearchTerm(item = {}, kind = 'recording', source = '') {
   if (kind === 'album') {
     const album = item.album || '';
     const year = String(item.release_year || item.year || item.release_date || '').match(/^\d{4}/)?.[0];
-    return album && year && !new RegExp(`[（(]${year}[）)]\\s*$`).test(album) ? `${album} (${year})` : album;
+    return source === 'musicbrainz' && album && year && !new RegExp(`[（(]${year}[）)]\\s*$`).test(album) ? `${album} (${year})` : album;
   }
   const artist = item.artists?.filter(Boolean).join(' / ') || item.album_artist || '';
   if (kind === 'artist') return artist;
@@ -45,6 +45,12 @@ export function musicFieldOptions(field, metadata = {}, album = null) {
     else if(['total_tracks','total_discs','release_year','original_year'].includes(field))values.push(album[field]);
   }
   return [...new Set(values.flat().filter(value=>value!==undefined && value!==null && value!=='' && (typeof value==='string' || typeof value==='number')))];
+}
+
+export function musicTagOptions(field, current, metadata, album, original) {
+  return [...new Set([...(Array.isArray(current) ? current : [current]),
+    ...musicFieldOptions(field, metadata, album), ...musicFieldOptions(field, original)]
+    .filter(value=>value!==undefined && value!==null && value!==''))];
 }
 
 export function musicReleaseError(selection) {

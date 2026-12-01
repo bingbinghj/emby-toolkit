@@ -16,8 +16,50 @@ from mutagen.id3 import TALB, TDRC, TIT2, TPE1, TPE2, TPOS, TRCK, TSRC, TXXX, UF
 from mutagen.wave import WAVE
 
 from etk_music.audio import AudioMetadataHelper
+from etk_music.models import MusicInfo
 
 RECORDING_ID = "38035858-f990-4fbb-b3b2-f2f8b958eeba"
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+@pytest.mark.parametrize("existing_date", [None, "2018-06-01"])
+def test_legacy_flac_year_populates_date_without_losing_precision(flac_path, overwrite, existing_date):
+    audio = FLAC(flac_path)
+    audio["year"] = ["2019-11-18"]
+    if existing_date:
+        audio["date"] = [existing_date]
+    audio.save()
+    assert AudioMetadataHelper.write(flac_path, MusicInfo(release_year=2020), overwrite=overwrite)
+    actual = FLAC(flac_path)
+    assert actual["date"] == ["2020" if overwrite else existing_date or "2019-11-18"]
+    assert actual["year"] == ["2019-11-18"]
+
+
+def test_original_year_also_supplies_library_date_and_preserves_hardlink_source(flac_path, tmp_path):
+    import os
+    target = tmp_path / 'library.flac'
+    os.link(flac_path, target)
+    before = flac_path.read_bytes()
+    info = MusicInfo(year=2007, original_year=2007)
+    assert AudioMetadataHelper.write(target, info)
+    assert FLAC(target)['date'] == ['2007']
+    assert FLAC(target)['originaldate'] == ['2007']
+    assert flac_path.read_bytes() == before and not target.samefile(flac_path)
+    assert not AudioMetadataHelper._tag_updates(FLAC(target), info, True)
+
+
+def test_same_year_migration_keeps_complete_date_and_native_ape_year(flac_path, tmp_path):
+    from mutagen.apev2 import APEv2
+    audio = FLAC(flac_path)
+    audio['year'] = ['2019-11-18']
+    audio.save()
+    assert AudioMetadataHelper.write(flac_path, MusicInfo(year=2019))
+    assert FLAC(flac_path)['date'] == ['2019-11-18']
+    path = _write_ape(tmp_path / 'native.ape')
+    assert AudioMetadataHelper.write(path, MusicInfo(year=2019, original_year=2007))
+    tags = APEv2(path)
+    assert str(tags['Year']) == '2019' and 'Date' not in tags
+    assert not AudioMetadataHelper._tag_updates(MutagenFile(path), MusicInfo(year=2019, original_year=2007), True)
 
 
 def _write_wave(path: Path) -> Path:

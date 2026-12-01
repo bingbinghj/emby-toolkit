@@ -15,6 +15,8 @@ _settings = {
     "MUSIC_CUE_ENABLE": True,
     "MUSIC_TRACK_MATCH": "strict",
     "MUSIC_METADATA_TO_SIMPLIFIED": True,
+    "MUSIC_ARTIST_CANONICAL_NAME": False,
+    "MUSIC_ARTIST_NAME_FALLBACK": "zh_then_latin",
     "MUSIC_COVER_PROXY": "",
     "MUSIC_RELEASE_REGION_PRIORITY": "CN,TW,HK",
     "MUSIC_RELEASE_SCRIPT_PRIORITY": "Hans,Hant,Latn",

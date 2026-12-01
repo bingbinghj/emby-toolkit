@@ -643,6 +643,32 @@
     "route": "general"
   },
   {
+    "field": "music_artist_canonical_name",
+    "label": "艺人规范名归一",
+    "card": "音乐",
+    "category": "music",
+    "keywords": [
+      "艺人规范名归一",
+      "音乐",
+      "本地音乐库、识别与刮削",
+      "重新刮削时按 MusicBrainz 统一艺人和专辑艺人名称；无法确认身份或服务繁忙时保留原名，默认关闭。"
+    ],
+    "route": "general"
+  },
+  {
+    "field": "music_artist_name_fallback",
+    "label": "非汉字艺人显示名回退策略",
+    "card": "音乐",
+    "category": "music",
+    "keywords": [
+      "非汉字艺人显示名回退策略",
+      "音乐",
+      "本地音乐库、识别与刮削",
+      "MusicBrainz 规范名为韩文、假名等文字时，按此顺序选择可信别名；找不到候选时保留规范名。"
+    ],
+    "route": "general"
+  },
+  {
     "field": "music_local_cover_enable",
     "label": "音乐本地封面",
     "card": "音乐",

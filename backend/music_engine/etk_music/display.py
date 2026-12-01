@@ -92,7 +92,7 @@ class MusicDisplay:
         return [
             cls._simplify_music_artist_name(
                 str(name),
-                cls._music_artist_aliases(info, index),
+                [] if get_runtime_setting("MUSIC_ARTIST_CANONICAL_NAME", False) else cls._music_artist_aliases(info, index),
             )
             for index, name in enumerate(info.artists or [])
         ]
@@ -123,6 +123,8 @@ class MusicDisplay:
     @classmethod
     def _simplify_album_artist(cls, info: MusicInfo, value: str) -> str:
         """按专辑原始署名逐人转换合唱，不能按斜杠猜分人物或乐队名称。"""
+        if get_runtime_setting("MUSIC_ARTIST_CANONICAL_NAME", False):
+            return str(zhconv_convert(value, "zh-hans"))
         raw = info.raw_data if isinstance(info.raw_data, dict) else {}
         credits = [credit for credit in raw.get("album-artist-credit") or []
                    if isinstance(credit, dict) and isinstance(credit.get("artist"), dict)]

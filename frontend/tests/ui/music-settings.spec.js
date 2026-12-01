@@ -17,6 +17,13 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1440]) {
     await page.addInitScript(theme => localStorage.setItem('moviepilot-theme-customizer', JSON.stringify({ theme, glassEnabled: true, glassAppearance: 'frosted', glassQuality: 'css' })), theme);
     await page.goto('/settings/general?tab=music');
     const card = page.locator('#music-settings');
+    const canonical = card.locator('[data-field="music_artist_canonical_name"]');
+    await expect(canonical.getByRole('checkbox')).not.toBeChecked();
+    await canonical.getByRole('checkbox').check();
+    const fallback = card.locator('[data-field="music_artist_name_fallback"]');
+    await expect(fallback).toContainText('优先中文别名，其次拉丁别名');
+    await fallback.getByRole('combobox').click();
+    await page.getByRole('option',{name:'优先拉丁别名，其次中文别名',exact:true}).click();
     const rename = card.locator('[data-field="music_rename_on_save"]');
     await expect(rename.getByRole('checkbox')).not.toBeChecked();
     await rename.getByRole('checkbox').check();
@@ -48,7 +55,7 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1440]) {
     await expect(page.getByRole('option')).toHaveCount(3);
     await page.getByRole('option', { name: '严格校验失败时回落忽略时长', exact: true }).click();
     await expect(card).toContainText('已有标签设为“仅缺失”时仍保留原值');
-    for (const field of [searchType, regions, scripts, match]) {
+    for (const field of [searchType, regions, scripts, match, fallback]) {
       await field.evaluate(node => node.scrollIntoView({ block: 'center' }));
       const text = field.locator('.v-select__selection-text, .v-chip__content').first();
       const readings = await measureReadingContrast(page, [{ role: await field.getAttribute('data-field'), locator: text }]);
@@ -66,6 +73,8 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1440]) {
     const saved = api.requests.find(row => row.method === 'POST' && row.path === '/api/config').body;
     expect(saved.music_release_region_priority).toBe('CN,HK,KR');
     expect(saved.music_release_script_priority).toBe('Hans,Hant,Kore');
+    expect(saved.music_artist_canonical_name).toBe(true);
+    expect(saved.music_artist_name_fallback).toBe('latin_then_zh');
     expect(saved.music_track_match).toBe('fallback_ignore_duration');
     expect(saved.music_search_type).toBe('recording');
     expect(saved.music_rename_on_save).toBe(true);

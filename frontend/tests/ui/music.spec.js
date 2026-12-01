@@ -489,7 +489,7 @@ for(const width of [390,1440]) test(`来源译文制作双语歌词保留当前�
   await page.getByRole('checkbox',{name:'使用译文制作双语歌词',exact:true}).check();
   const expected='[00:10.00]Hello\n[00:10.00]你好\n[00:20.00]Unmatched local line';
   await expect(page.getByLabel('歌词内容',{exact:true})).toHaveValue(expected);
-  await expect(page.getByText('保留当前原文和时间轴，已匹配 1/2 句；未匹配的句子保留原样。',{exact:true})).toBeVisible();
+  await expect(page.getByText('保留当前原文和时间轴，已对齐译文 1 句；空行和其余原文保留原样。',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
   await page.screenshot({path:testInfo.outputPath('source-bilingual-preview.png')});
   await page.getByRole('button',{name:'应用双语歌词',exact:true}).click();
@@ -541,7 +541,7 @@ for(const width of [390,1440]) test(`双语歌词支持跨行句段和演唱者�
   await page.getByRole('button',{name:'搜索替换歌词',exact:true}).click();await page.getByText('Kissing You',{exact:true}).click();
   await page.getByRole('checkbox',{name:'使用译文制作双语歌词',exact:true}).check();
   await expect(page.getByLabel('歌词内容',{exact:true})).toHaveValue(`[00:33.25]어느 샌가 나는 숙녀처럼\n[00:33.25]${translated.split(' ')[0]}\n[00:36.63]내 입술은 사근사근 그대 이름 부르죠\n[00:36.63]${translated.split(' ')[1]}`);
-  await expect(page.getByText('保留当前原文和时间轴，已匹配 2/2 句；未匹配的句子保留原样。',{exact:true})).toBeVisible();
+  await expect(page.getByText('保留当前原文和时间轴，已对齐译文 2 句；空行和其余原文保留原样。',{exact:true})).toBeVisible();
   await page.screenshot({path:testInfo.outputPath('bilingual-segments.png')});
   await page.getByRole('button',{name:'应用双语歌词',exact:true}).click();
   await expect(page.getByLabel('旁挂歌词（LRC / 纯文本）',{exact:true})).toHaveValue(`[00:33.25]어느 샌가 나는 숙녀처럼\n[00:33.25]${translated.split(' ')[0]}\n[00:36.63]내 입술은 사근사근 그대 이름 부르죠\n[00:36.63]${translated.split(' ')[1]}`);
@@ -1226,4 +1226,104 @@ test('专辑搜索默认携带当前歌曲发行年份并在重开后重置',asy
   await page.getByTestId('music-library').getByText(track.name,{exact:true}).click();
   await page.getByRole('combobox').filter({has:page.getByLabel('音乐类型',{exact:true})}).click();await page.getByRole('option',{name:'专辑',exact:true}).click();
   await expect(page.getByLabel('搜索音乐资料',{exact:true}).and(page.locator('input'))).toHaveValue('GIRLS’ GENERATION II ～Girls & Peace～ (2012)');
+});
+
+for(const width of [390,1440])test(`资料和歌词专辑搜索仅 MusicBrainz 自动添加年份 ${width}px`,async({page,api})=>{
+  test.setTimeout(60000);
+  music(api);await page.setViewportSize({width,height:1000});
+  const album='GIRLS’ GENERATION II ～Girls & Peace～';
+  api.respond('POST','/api/music/query/inspect',{...track,album,year:2012});
+  api.respond('POST','/api/music/query/search',{items:[]});
+  api.respond('POST','/api/music/query/lyrics_search',{items:[]});
+  await page.goto('/music');await page.getByTestId('music-library').getByText(track.name,{exact:true}).click();
+  const query=page.getByLabel('搜索音乐资料',{exact:true}).and(page.locator('input'));
+  await expect(query).toHaveValue(`${album} (2012)`);
+  for(const [label,source] of [['网易云音乐','netease'],['TheAudioDB','theaudiodb'],['网易云音乐 · GD 音乐台','gd_netease'],['MusicBrainz','musicbrainz']]){
+    await page.getByRole('combobox').filter({has:page.getByLabel('资料来源',{exact:true})}).click();
+    await page.getByRole('option',{name:label,exact:true}).click();
+    const expected=source==='musicbrainz' ? `${album} (2012)` : album;
+    await expect(query).toHaveValue(expected);
+    await page.getByRole('button',{name:'搜索资料',exact:true}).click();
+    await expect.poll(()=>api.requests.filter(row=>row.path==='/api/music/query/search').at(-1)?.body.query).toBe(expected);
+    await page.locator('.media-id-selector').getByRole('button').first().click();
+  }
+  await query.fill('自选查询');
+  await page.getByRole('combobox').filter({has:page.getByLabel('资料来源',{exact:true})}).click();await page.getByRole('option',{name:'QQ 音乐',exact:true}).click();
+  await expect(query).toHaveValue('自选查询');
+  await page.getByRole('button',{name:'搜索替换歌词',exact:true}).click();
+  await page.locator('.v-chip').filter({hasText:'搜索专辑'}).click();
+  await expect(page.getByLabel('搜索专辑或歌手',{exact:true})).toHaveValue(album);
+  for(const label of ['QQ 音乐','酷狗音乐','网易云音乐 · GD 音乐台','LRCLIB']){
+    await page.getByRole('combobox').filter({has:page.getByLabel('歌词来源',{exact:true})}).click();await page.getByRole('option',{name:label,exact:true}).click();
+    await expect.poll(()=>api.requests.filter(row=>row.path==='/api/music/query/lyrics_search').at(-1)?.body.query).toBe(album);
+  }
+});
+
+for(const theme of ['light','dark'])for(const width of [390,1440])test(`双语预览不误报原文空行且不重复译文 ${theme} ${width}px`,async({page,api},testInfo)=>{
+  music(api);await page.setViewportSize({width,height:1000});
+  await page.addInitScript(theme=>localStorage.setItem('moviepilot-theme-customizer',JSON.stringify({theme,glassEnabled:true,glassAppearance:'frosted',glassQuality:'css'})),theme);
+  const original='[00:10]Hello!\n[00:15]\n\n[00:20]Bring the boys out';
+  api.respond('POST','/api/music/query/inspect',{...track,lyrics:original});
+  api.respond('POST','/api/music/query/lyrics_search',{items:[{id:'one',source:'netease',title:'测试译文'},{id:'same',source:'netease',title:'仅原文'}]});
+  api.respond('POST','/api/music/query/lyrics_detail',({body})=>({variants:[{value:'original',title:'原文',text:'[00:01]Hello\n[00:02]Bring the boys out'},{value:'translation',title:'译文',text:'[00:01]Hello\n'+(body.id==='one'?'[00:01]你好\n':'')+'[00:02]BRING THE BOYS OUT!\n[00:03]'}]}));
+  await page.goto('/music');await page.getByTestId('music-library').getByText(track.name,{exact:true}).click();
+  await page.getByRole('button',{name:'搜索替换歌词',exact:true}).click();await page.getByText('测试译文',{exact:true}).click();
+  await page.getByRole('checkbox',{name:'使用译文制作双语歌词',exact:true}).check();
+  await expect(page.getByLabel('歌词内容',{exact:true})).toHaveValue(original.replace('[00:10]Hello!','[00:10]Hello!\n[00:10]你好'));
+  const summary=page.getByText('保留当前原文和时间轴，已对齐译文 1 句；空行和其余原文保留原样。',{exact:true});
+  await expect(summary).toBeVisible();
+  await summary.scrollIntoViewIfNeeded();
+  const size=await summary.evaluate(el=>({w:el.clientWidth,sw:el.scrollWidth,h:el.clientHeight,sh:el.scrollHeight}));
+  expect(size.sw).toBeLessThanOrEqual(size.w+1);expect(size.sh).toBeLessThanOrEqual(size.h+1);
+  for(const reading of await measureReadingContrast(page,[{role:'双语摘要',locator:summary}]))expect(reading.contrast).toBeGreaterThanOrEqual(4.5);
+  await page.screenshot({path:testInfo.outputPath('bilingual-summary.png')});
+  await page.getByText('仅原文',{exact:true}).click();await page.getByRole('checkbox',{name:'使用译文制作双语歌词',exact:true}).check();
+  await expect(page.getByText('来源译文为空或与原文相同，无需重复添加。',{exact:true})).toBeVisible();
+  await expect(page.getByText('此版本的原文与当前歌词无法匹配，请选择其他版本。',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'应用双语歌词',exact:true})).toBeDisabled();
+  expect(api.requests.filter(row=>row.path.startsWith('/api/music/jobs/'))).toHaveLength(0);
+});
+
+test('MP 默认普通材质并继续使用已保存的玻璃设置',async({page,api})=>{
+  music(api);await page.goto('/music');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','plain');
+  await page.evaluate(()=>localStorage.setItem('moviepilot-theme-customizer',JSON.stringify({glassEnabled:true})));
+  await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','glass');
+});
+
+for(const width of [390,1440])test(`读取新标签后可选原标签并仅按预览保存 ${width}px`,async({page,api})=>{
+  test.setTimeout(60000);
+  music(api);await page.setViewportSize({width,height:1000});
+  const id='83e21b89-fc4c-4c24-b387-a4bc916152ec';
+  const original={...track,title:'The Boys',album:'The Boys',artists:['Girls’ Generation'],release_year:2011,performers:{guitar:['原演奏者']},music_search_type:'recording',media_source:'musicbrainz',media_id:id,music_type:'recording'};
+  api.respond('POST','/api/music/query/inspect',original);
+  let previewMetadata;
+  api.respond('POST','/api/music/jobs/preview',({body})=>{previewMetadata=body.metadata;return {task_id:'music-preview'};});
+  api.respond('GET','/api/tasks/result/music-preview',()=>({state:'completed',result:{preview:{operation:'edit',items:[{...previewItem,before:original,metadata:previewMetadata,tag_updates:{album:[previewMetadata.album]}}]}}}));
+  let version=1;
+  api.respond('POST','/api/music/query/edit_metadata',()=>({title:version===1?'THE BOYS':'THE BOYS 2',album:'THE BOYS',artists:['少女时代'],release_year:2014,performers:{guitar:['新演奏者']}}));
+  await page.goto('/music');await page.getByTestId('music-library').getByText(track.name,{exact:true}).click();
+  await page.getByRole('button',{name:'读取资料',exact:true}).click();
+  const field=label=>page.getByRole('combobox').filter({has:page.getByLabel(label,{exact:true})});
+  await expect(field('标题')).toContainText('THE BOYS');
+  await expect(field('艺术家')).toContainText('少女时代');
+  expect(api.requests.filter(row=>row.path.startsWith('/api/music/jobs/'))).toHaveLength(0);
+  await field('标题').click();
+  await expect(page.getByRole('option',{name:'The Boys',exact:true})).toBeVisible();
+  await page.getByRole('option',{name:'The Boys',exact:true}).click();
+  version=2;await page.getByRole('button',{name:'读取资料',exact:true}).click();
+  await expect(field('标题')).toContainText('THE BOYS 2');
+  await field('标题').click();await page.getByRole('option',{name:'The Boys',exact:true}).click();
+  await field('发行年份').click();await page.getByRole('option',{name:'2011',exact:true}).click();
+  await field('艺术家').locator('input').press('ArrowDown');await page.getByRole('option',{name:'少女时代',exact:true}).click();await page.getByRole('option',{name:'Girls’ Generation',exact:true}).click();await page.keyboard.press('Escape');
+  await field('演奏者姓名').locator('input').press('ArrowDown');await page.getByRole('option',{name:'新演奏者',exact:true}).click();await page.getByRole('option',{name:'原演奏者',exact:true}).click();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'预览修改',exact:true}).click();
+  await expect(page.getByRole('button',{name:'保存修改',exact:true})).toBeVisible();
+  const body=api.requests.filter(row=>row.path==='/api/music/jobs/preview').at(-1).body;
+  expect(body.metadata).toMatchObject({title:'The Boys',album:'THE BOYS',artists:['Girls’ Generation'],release_year:2011,performers:{guitar:['原演奏者']}});
+  expect(api.requests.filter(row=>row.path==='/api/music/jobs/execute')).toHaveLength(0);
+  await page.getByRole('button',{name:'返回编辑',exact:true}).click();
+  await field('标题').click();await expect(page.getByRole('option',{name:'The Boys',exact:true})).toBeVisible();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'预览修改',exact:true}).click();await page.getByRole('button',{name:'保存修改',exact:true}).click();
+  expect(api.requests.filter(row=>row.path==='/api/music/jobs/execute').at(-1).body).toEqual({preview_task_id:'music-preview'});
 });

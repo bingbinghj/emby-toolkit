@@ -33,6 +33,18 @@ fn music_search_default_only_accepts_supported_entities() {
 }
 
 #[test]
+fn music_artist_name_settings_match_moviepilot() {
+    let defaults: Value = serde_json::from_str(include_str!("../assets/config_defaults.json")).unwrap();
+    assert_eq!(defaults["music_artist_canonical_name"], false);
+    assert_eq!(defaults["music_artist_name_fallback"], "zh_then_latin");
+    for strategy in ["none", "zh_then_latin", "latin_then_zh"] {
+        assert!(emby_toolkit::music::validate_config(&json!({"music_artist_canonical_name":true,"music_artist_name_fallback":strategy})).is_ok());
+    }
+    assert!(emby_toolkit::music::validate_config(&json!({"music_artist_canonical_name":"true"})).is_err());
+    assert!(emby_toolkit::music::validate_config(&json!({"music_artist_name_fallback":"auto"})).is_err());
+}
+
+#[test]
 fn automatic_music_alignment_rejects_sequential_and_unknown_modes() {
     for mode in ["strict", "fallback_ignore_duration", "ignore_duration"] {
         assert!(emby_toolkit::music::validate_config(&json!({"music_track_match":mode})).is_ok());
@@ -197,6 +209,15 @@ async fn local_music_scan_preview_write_and_cleanup_preserve_seed() {
     assert!(rejected.to_string().contains("音乐刮削设置已变化"), "{rejected}");
     assert_eq!(std::fs::read(library.join("song.wav")).unwrap(), original);
     state.config.write().await.as_object_mut().unwrap().remove("music_track_match");
+    for (key, value) in [("music_artist_canonical_name", json!(true)), ("music_artist_name_fallback", json!("latin_then_zh"))] {
+        state.config.write().await[key] = value;
+        let (_, stale) = request(&app, "POST", "/api/music/jobs/execute", json!({"preview_task_id":id})).await;
+        let rejected = finished(&state, stale["task_id"].as_str().unwrap()).await;
+        assert_eq!(rejected["state"], "failed", "{rejected}");
+        assert!(rejected.to_string().contains("音乐刮削设置已变化"), "{rejected}");
+        assert_eq!(std::fs::read(library.join("song.wav")).unwrap(), original);
+        state.config.write().await.as_object_mut().unwrap().remove(key);
+    }
     // A rename toggle after preview must not silently change the confirmed paths.
     state.config.write().await["music_rename_on_save"] = json!(true);
     let (_, stale) = request(&app, "POST", "/api/music/jobs/execute", json!({"preview_task_id":id})).await;

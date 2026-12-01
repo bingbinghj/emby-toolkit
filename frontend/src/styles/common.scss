@@ -1722,6 +1722,12 @@ html[data-theme='plain'][data-glass-color-scheme='light'] .plugin-card__banner {
 
 .v-menu > .v-overlay__content {
   overflow: visible;
+  border: 0 !important;
+  border-radius: min(var(--app-overlay-radius), 18px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: transparent !important;
+  box-shadow: var(--app-overlay-shadow) !important;
 }
 
 .v-dialog--fullscreen > .v-overlay__content > .v-card {
@@ -1755,10 +1761,16 @@ html[data-theme='plain'][data-glass-color-scheme='light'] .plugin-card__banner {
 }
 
 .v-menu > .v-overlay__content > .v-card,
+.v-menu > .v-overlay__content > .v-sheet,
 .v-menu > .v-overlay__content > .v-list {
   border: var(--app-overlay-border);
-  border-radius: min(var(--app-overlay-radius), 18px) !important;
-  box-shadow: var(--app-overlay-shadow) !important;
+  border-radius: inherit !important;
+  box-shadow: none !important;
+}
+
+// 与 MP 菜单一致，为 WebKit 磨砂滚动列表建立独立合成层。
+.v-menu > .v-overlay__content > .v-list {
+  transform: translateZ(0);
 }
 
 .v-dialog > .v-overlay__content > .v-card,

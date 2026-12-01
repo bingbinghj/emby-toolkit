@@ -90,6 +90,7 @@ def preview(config, body):
     if music_type == "artist_collection" and selected:
         raise ValueError("艺术家合集按各专辑和单曲分别识别，不能统一指定一份资料")
     rows = []
+    artist_names = None
     paths = list(dict.fromkeys(body.get("paths") or []))
     if (body.get("metadata") or {}).get("cover_upload") and len(paths) != 1:
         raise ValueError("本地封面上传只用于当前歌曲")
@@ -190,6 +191,10 @@ def preview(config, body):
             if operation != "edit":
                 info = _merge_music_audio_quality(info, meta)
                 info = catalog.with_credit_aliases(info)
+                if artist_names is None:
+                    artist_names = catalog.artist_name_normalizer()
+                if artist_names:
+                    info = artist_names.normalize(info)
             info = catalog.simplified(info, config.get("music_metadata_to_simplified", True))
             if relative in cue_digests and hashlib.sha256((path.parent / Path(meta.cue_filename).name).read_bytes()).hexdigest()!=cue_digests[relative]:
                 raise ValueError("CUE 在识别期间已变化，请重新预览")

@@ -149,6 +149,9 @@ export function mergeLyricsTranslation(original, sourceOriginal, translation, re
   const key=text=>clean(text).normalize('NFKC').replace(/^\([^()\r\n]{1,30}\)\s*(?=\S)/,'').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,'');
   const translated=parseLyrics(translation), source=parseLyrics(sourceOriginal), matches=new Map(), byTime=new Map();
   for(const row of translated){const stamp=Math.round(row.time*1000),lines=byTime.get(stamp) || [];if(row.text)lines.push(row.text);byTime.set(stamp,lines);}
+  // 部分来源的译文轨混有原文；逐行比较，不能把“原文 + 译文”整体当作新译文。
+  const distinctTranslations=(text,values)=>[...new Map(values.filter(value=>key(value) && key(value)!==key(text)).map(value=>[key(value),value])).values()];
+  for(const row of source){const stamp=Math.round(row.time*1000);byTime.set(stamp,distinctTranslations(row.text,byTime.get(stamp) || []));}
   const add=(text,value)=>{if(!key(text) || !value || key(text)===key(value))return;const values=matches.get(key(text)) || new Set();values.add(value);matches.set(key(text),values);};
   for(const row of source){
     const lines=byTime.get(Math.round(row.time*1000)) || [];
@@ -255,8 +258,11 @@ export function mergeLyricsTranslation(original, sourceOriginal, translation, re
     if(!values)continue;
     const stamps=[...line.matchAll(/\[\d+:\d{2}(?:[.:]\d+)?\]/g)].map(match=>match[0]).join('');
     const next=localRows.find(row=>row.index>index)?.index ?? lines.length;
-    for(const value of new Set(values.map(value=>value.parts.join(' ')))){const addition=stamps+value;if(!lines.slice(index+1,next).includes(addition))output.push(addition);}
+    const existing=new Set([key(line),...lines.slice(index+1,next).filter(row=>[...row.matchAll(/\[\d+:\d{2}(?:[.:]\d+)?\]/g)].map(match=>match[0]).join('')===stamps).map(key)]);
+    for(const value of values.map(value=>value.parts.join(' '))){const normalized=key(value);if(normalized && !existing.has(normalized)){output.push(stamps+value);existing.add(normalized);}}
   }
-  return {text:output.join('\n'),matched,total:localRows.length,splits,pendingSegments,
+  const sourceKeys=new Set((source.length ? source.map(row=>row.text) : plain(sourceOriginal)).map(key));
+  const hasTranslations=translationTexts.some(text=>key(text) && !sourceKeys.has(key(text)));
+  return {text:output.join('\n'),matched,total:localRows.length,hasTranslations,splits,pendingSegments,
     pendingLineIndices:[...new Set(pendingSegments.filter(segment=>segment.canCompare).flatMap(segment=>segment.indices))]};
 }

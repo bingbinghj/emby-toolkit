@@ -19,7 +19,21 @@ from .amll import AmllModule
 from .observation import capture_music_recognition, music_recognition_is_blocked
 from .matching import align_music_tracks, music_title_matches, music_artist_evidence_matches, music_version_matches
 from .evidence import _fingerprint_info_matches_evidence, _select_fingerprint_info
-from .runtime import request_budget, request_timeout, get_runtime_setting
+from .runtime import request_budget, request_timeout, get_runtime_setting, logger
+
+
+def artist_name_normalizer():
+    if not get_runtime_setting("MUSIC_ARTIST_CANONICAL_NAME", False):
+        return None
+    from .artistnames import MusicArtistNameNormalizer
+    from .artistcache import ArtistAliasRepository
+    module = provider("musicbrainz")
+    return MusicArtistNameNormalizer(
+        ArtistAliasRepository(),
+        lambda identity: module.music_artist(MediaSource.MusicBrainz, identity),
+        module.search_music_artist_aliases, logger.debug,
+        name_fallback=get_runtime_setting("MUSIC_ARTIST_NAME_FALLBACK", "zh_then_latin"),
+    )
 
 
 def provider(source):

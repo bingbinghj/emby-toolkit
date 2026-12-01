@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shiftLyrics, parseLyrics, formatLyrics, timelineRows, serializeTimeline, mergeLyricsTranslation, lyricTranslationRows } from '../src/components/music/lyrics.js';
-import { musicSearchTerm, musicReleaseError, musicReleaseOptions, musicFieldOptions, musicMetadataValue, metadataSources, lyricSources } from '../src/components/music/utils.js';
+import { musicSearchTerm, musicReleaseError, musicReleaseOptions, musicFieldOptions, musicTagOptions, musicMetadataValue, metadataSources, lyricSources } from '../src/components/music/utils.js';
+
+test('标签候选保留当前歌曲的原值和新资料，不混入其他曲目且不修改原快照',()=>{
+  const original={title:'The Boys',artists:['Girls’ Generation'],release_year:2011};
+  const source={title:'THE BOYS',artists:['少女时代'],release_year:2014};
+  const album={tracks:[{title:'另一首歌',artists:['其他艺人']}]};
+  assert.deepEqual(musicTagOptions('title','THE BOYS',source,album,original),['THE BOYS','The Boys']);
+  assert.deepEqual(musicTagOptions('title','手动标题',source,album,original),['手动标题','THE BOYS','The Boys']);
+  assert.deepEqual(musicTagOptions('artists',['少女时代'],source,album,original),['少女时代','Girls’ Generation']);
+  assert.deepEqual(musicTagOptions('release_year',2014,source,album,original),[2014,2011]);
+  assert.deepEqual(original,{title:'The Boys',artists:['Girls’ Generation'],release_year:2011});
+});
 
 test('应用空资料允许清空问号署名，保留正常姓名和合法问号',()=>{
   assert.deepEqual(musicMetadataValue(['? ??'],[]),[]);
@@ -18,9 +29,32 @@ test('歌曲、歌手、专辑搜索默认使用当前歌曲的对应信息',()=
   assert.equal(musicSearchTerm(item,'artist'),'少女时代');
   assert.equal(musicSearchTerm(item,'album'),item.album);
   assert.equal(musicSearchTerm({title:'曲名'}),'曲名');
-  assert.equal(musicSearchTerm({album:'GIRLS’ GENERATION II ～Girls & Peace～',year:2012},'album'),'GIRLS’ GENERATION II ～Girls & Peace～ (2012)');
+  assert.equal(musicSearchTerm({album:'GIRLS’ GENERATION II ～Girls & Peace～',year:2012},'album','musicbrainz'),'GIRLS’ GENERATION II ～Girls & Peace～ (2012)');
   assert.equal(musicSearchTerm({album:'专辑 (2012)',year:2012},'album'),'专辑 (2012)');
-  assert.equal(musicSearchTerm({album:'专辑',release_date:'2012-11-28'},'album'),'专辑 (2012)');
+  assert.equal(musicSearchTerm({album:'专辑',release_date:'2012-11-28'},'album','musicbrainz'),'专辑 (2012)');
+  for(const {value:source} of [...metadataSources,...lyricSources].filter(item=>item.value!=='musicbrainz')){
+    assert.equal(musicSearchTerm({album:'专辑',year:2012},'album',source),'专辑');
+    assert.equal(musicSearchTerm({album:'1989',year:2014},'album',source),'1989');
+  }
+});
+
+test('双语来源混入原文、空行和同义排版时只加入真正译文',()=>{
+  const original='[ar:歌手]\n[00:10]Hello world!\n[00:15]\n\n[00:20]Bring the boys out';
+  const source='[00:01]Hello world\n[00:02]Bring the boys out';
+  const translation='[00:01]Hello world\n[00:01]你好世界\n[00:02]Bring the boys out\n[00:03]';
+  const result=mergeLyricsTranslation(original,source,translation);
+  assert.equal(result.text,original.replace('[00:10]Hello world!','[00:10]Hello world!\n[00:10]你好世界'));
+  assert.equal(result.matched,1);
+  assert.equal(mergeLyricsTranslation(result.text,source,translation).text,result.text);
+  const existing='[00:10]Hello world!\n[00:10]你好，世界！';
+  assert.equal(mergeLyricsTranslation(existing,source,translation).text,existing);
+  const same=mergeLyricsTranslation(original,source,'[00:01]Hello world\n[00:02]BRING THE BOYS OUT!');
+  assert.equal(same.text,original);assert.equal(same.hasTranslations,false);
+  const mismatch=mergeLyricsTranslation(original,'[00:01]Different song','[00:01]其他歌词');
+  assert.equal(mismatch.hasTranslations,true);assert.equal(mismatch.matched,0);
+  const wrongTimeline=mergeLyricsTranslation(original,'[00:01]Hello world','[00:02]你好世界');
+  assert.equal(wrongTimeline.hasTranslations,true);assert.equal(wrongTimeline.matched,0);
+  assert.equal(mergeLyricsTranslation('Hello', 'Hello', 'HELLO!').hasTranslations,false);
 });
 
 test('来源译文按原文匹配，保留本地时间轴、元数据与未匹配句子',()=>{

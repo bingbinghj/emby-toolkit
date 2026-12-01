@@ -683,6 +683,8 @@
                       <div class="settings-field" data-field="music_cover_proxy"><VTextField v-model="configModel.music_cover_proxy" label="音乐封面代理地址" prepend-inner-icon="mdi-music" placeholder="https://your-proxy.example.com" hint="用于解决 coverartarchive.org 无法访问导致的封面不显示问题，留空则使用官方地址" persistent-hint /></div>
                       <div class="settings-field" data-field="music_track_match"><VSelect v-model="musicTrackMatchSelection" :items="musicTrackMatchItems" label="自动整理曲目对齐方式" prepend-inner-icon="mdi-playlist-check" hint="用于重新刮削时的自动专辑识别。忽略时长仍要求曲名、碟号或曲序唯一对位；手选专辑使用本次曲目对齐方式。" persistent-hint /></div>
                       <div class="settings-field" data-field="music_metadata_to_simplified"><VSwitch v-model="configModel.music_metadata_to_simplified" label="音乐媒体信息转简体中文" hint="预览和写入时转换所有文本标签，含作曲、指挥、乐团、演奏者及备注描述；人物优先使用资料源的可信中文别名。已有标签设为“仅缺失”时仍保留原值；不自动翻译缺少中文别名的外文。" persistent-hint /></div>
+                      <div class="settings-field" data-field="music_artist_canonical_name"><VSwitch v-model="configModel.music_artist_canonical_name" label="艺人规范名归一" hint="重新刮削时按 MusicBrainz 统一艺人和专辑艺人名称；无法确认身份或服务繁忙时保留原名，默认关闭。" persistent-hint /></div>
+                      <div v-if="configModel.music_artist_canonical_name" class="settings-field" data-field="music_artist_name_fallback"><VSelect v-model="musicArtistFallbackSelection" :items="musicArtistFallbackItems" label="非汉字艺人显示名回退策略" hint="MusicBrainz 规范名为韩文、假名等文字时，按此顺序选择可信别名；找不到候选时保留规范名。" persistent-hint prepend-inner-icon="mdi-account-music-outline" /></div>
                       <div class="settings-field" data-field="music_local_cover_enable"><VSwitch v-model="configModel.music_local_cover_enable" label="音乐本地封面" hint="在线封面不可用时使用同目录封面内嵌回退；关闭后仍可使用在线封面。" persistent-hint /></div>
                       <div class="settings-field" data-field="music_cue_enable"><VSwitch v-model="configModel.music_cue_enable" label="音乐 CUE 识别" hint="已分轨专辑附带错误 CUE 时可关闭，改用音频标签和文件名；整轨专辑请保持开启。" persistent-hint /></div>
                       <div class="settings-field" data-field="music_cover_file_patterns"><VTextField v-model="configModel.music_cover_file_patterns" label="本地封面匹配规则" hint="按顺序匹配封面文件名，多个规则用逗号分隔。" persistent-hint /></div>
@@ -2119,6 +2121,11 @@ function musicPreferenceSelection(field) {
 }
 const musicRegionSelection = musicPreferenceSelection('music_release_region_priority');
 const musicScriptSelection = musicPreferenceSelection('music_release_script_priority');
+const musicArtistFallbackItems = [{title:'保持 MusicBrainz 规范名',value:'none'},{title:'优先中文别名，其次拉丁别名',value:'zh_then_latin'},{title:'优先拉丁别名，其次中文别名',value:'latin_then_zh'}];
+const musicArtistFallbackSelection = computed({
+  get: () => musicArtistFallbackItems.some(item=>item.value===configModel.value?.music_artist_name_fallback) ? configModel.value.music_artist_name_fallback : 'zh_then_latin',
+  set: value => { configModel.value.music_artist_name_fallback = value || 'zh_then_latin'; },
+});
 const musicTrackMatchSelection = computed({
   get: () => musicTrackMatchItems.some(item => item.value === configModel.value?.music_track_match) ? configModel.value.music_track_match : 'strict',
   set: value => { configModel.value.music_track_match = value || 'strict'; },
@@ -3067,7 +3074,7 @@ const check115Status = async () => {
 // 辅助函数：获取规则摘要
 
 const cardFields = {
-  music: ['music_library_path','music_seed_path','music_sources','music_search_type','music_rename_on_save','music_cue_enable','music_track_match','music_metadata_to_simplified','music_lyrics_to_simplified','music_local_cover_enable','music_cover_file_patterns','music_cover_proxy','music_release_region_priority','music_release_script_priority','acoustid_api_key','theaudiodb_api_key','lrclib_base_url','amll_base_url','lyrics_batch_timeout','lyrics_provider_retry_max_wait','music_scraping_policies'],
+  music: ['music_library_path','music_seed_path','music_sources','music_search_type','music_rename_on_save','music_cue_enable','music_track_match','music_metadata_to_simplified','music_artist_canonical_name','music_artist_name_fallback','music_lyrics_to_simplified','music_local_cover_enable','music_cover_file_patterns','music_cover_proxy','music_release_region_priority','music_release_script_priority','acoustid_api_key','theaudiodb_api_key','lrclib_base_url','amll_base_url','lyrics_batch_timeout','lyrics_provider_retry_max_wait','music_scraping_policies'],
   basic: ['delay_between_items_sec', 'media_info_retry_interval', 'media_info_retry_attempts', 'media_edit_skip_track_differences_on_select_all', 'max_actors_to_process', 'max_episode_actors_to_process', 'extract_thumb', 'actor_role_add_prefix', 'remove_actors_without_avatars', 'keyword_to_tags', 'studio_to_chinese'],
   monitor: ['monitor_enabled', 'monitor_paths', 'monitor_exclude_dirs', 'monitor_exclude_refresh_delay', 'monitor_extensions'],
   sources: ['tmdb_api_key', 'tmdb_api_base_url', 'douban_enable_online_api', 'api_douban_default_cooldown_seconds', 'douban_cookie'],

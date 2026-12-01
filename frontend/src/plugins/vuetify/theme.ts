@@ -3,7 +3,7 @@ import { getGlassThemePalette } from '@/utils/themePalette'
 import type { VuetifyOptions } from 'vuetify'
 
 const theme: VuetifyOptions['theme'] = {
-  defaultTheme: 'glass',
+  defaultTheme: 'plain',
   themes: { glass: getGlassThemePalette(), plain: getGlassThemePalette() },
 }
 export default theme

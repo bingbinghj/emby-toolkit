@@ -105,6 +105,14 @@ pub fn validate_config(config: &Value) -> Result<()> {
     if config.get("music_rename_on_save").is_some_and(|value| !value.is_boolean()) {
         return Err(ApiError::bad("音乐同步重命名设置必须为开关值"));
     }
+    if config.get("music_artist_canonical_name").is_some_and(|value| !value.is_boolean()) {
+        return Err(ApiError::bad("艺人规范名归一设置必须为开关值"));
+    }
+    if let Some(strategy) = config.get("music_artist_name_fallback") {
+        if !matches!(strategy.as_str(), Some("none" | "zh_then_latin" | "latin_then_zh")) {
+            return Err(ApiError::bad("艺人显示名回退策略无效"));
+        }
+    }
     if let Some(kind) = config.get("music_search_type") {
         if !matches!(kind.as_str(), Some("album" | "recording")) {
             return Err(ApiError::bad("音乐资料默认搜索类型无效"));
@@ -576,6 +584,8 @@ async fn execute_inner(
                 || value["auto_track_match"] != config["music_track_match"]
                 || value["write_policy"] != config["music_scraping_policies"]
                 || value["simplified"] != config["music_metadata_to_simplified"]
+                || value["artist_canonical_name"].as_bool().unwrap_or(false) != config["music_artist_canonical_name"].as_bool().unwrap_or(false)
+                || value["artist_name_fallback"].as_str().unwrap_or("zh_then_latin") != config["music_artist_name_fallback"].as_str().unwrap_or("zh_then_latin")
                 || (body["operation"] == "edit" && value["metadata"] != body["metadata"])
             {
                 return Err(ApiError::bad("原音乐预览范围或配置已变化，请重新预览"));
@@ -615,7 +625,7 @@ async fn execute_inner(
                     .ok_or_else(|| ApiError::bad("音乐预览结果无效"))?,
             );
         }
-        let value = json!({"operation":body["operation"],"metadata":body["metadata"],"music_type":body["music_type"],"music_track_match":body["music_track_match"],"music_cue_enable":body["music_cue_enable"],"collection_root":body["collection_root"],"items":rows,"selection":body["selection"],"selections":body["selections"],"library_path":config["music_library_path"],"seed_path":config["music_seed_path"],"cue_enable":config["music_cue_enable"],"auto_track_match":config["music_track_match"],"rename_on_save":config["music_rename_on_save"].as_bool().unwrap_or(false),"write_policy":config["music_scraping_policies"],"simplified":config["music_metadata_to_simplified"]});
+        let value = json!({"operation":body["operation"],"metadata":body["metadata"],"music_type":body["music_type"],"music_track_match":body["music_track_match"],"music_cue_enable":body["music_cue_enable"],"collection_root":body["collection_root"],"items":rows,"selection":body["selection"],"selections":body["selections"],"library_path":config["music_library_path"],"seed_path":config["music_seed_path"],"cue_enable":config["music_cue_enable"],"auto_track_match":config["music_track_match"],"rename_on_save":config["music_rename_on_save"].as_bool().unwrap_or(false),"write_policy":config["music_scraping_policies"],"simplified":config["music_metadata_to_simplified"],"artist_canonical_name":config["music_artist_canonical_name"],"artist_name_fallback":config["music_artist_name_fallback"]});
         context.save_plan("music-preview", &value).await?;
         return Ok((200, json!({"preview":value,"message":"音乐预览已完成"})));
     }
@@ -659,6 +669,8 @@ async fn execute_inner(
             if preview["write_policy"] != config["music_scraping_policies"]
                 || preview["auto_track_match"] != config["music_track_match"]
                 || preview["simplified"] != config["music_metadata_to_simplified"]
+                || preview["artist_canonical_name"].as_bool().unwrap_or(false) != config["music_artist_canonical_name"].as_bool().unwrap_or(false)
+                || preview["artist_name_fallback"].as_str().unwrap_or("zh_then_latin") != config["music_artist_name_fallback"].as_str().unwrap_or("zh_then_latin")
                 || preview["rename_on_save"].as_bool().unwrap_or(false) != config["music_rename_on_save"].as_bool().unwrap_or(false)
             {
                 return Err(ApiError::bad("音乐刮削设置已变化，请重新预览"));

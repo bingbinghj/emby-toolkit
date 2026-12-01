@@ -1141,3 +1141,54 @@ def test_sequential_album_uses_natural_paths_and_requires_equal_count(fixture, t
     assert {row['path']:row['metadata']['title'] for row in rows} == {'2.wav':'第一曲','10.wav':'第二曲'}
     with pytest.raises(ValueError,match='唯一对位'):
         dispatch({'action':'edit_metadata','config':config,'cache_dir':str(tmp_path/'cache'),'body':{'path':'2.wav','selection':selection,'music_track_match':'sequential'}})
+
+
+def test_rescrape_artist_names_are_previewed_before_write_and_manual_edit_is_preserved(fixture, monkeypatch):
+    from etk_music import catalog
+    from etk_music.models import MusicArtistInfo, MusicInfo
+    from etk_music.types import MediaSource
+    config, source, root = fixture
+    config.update(music_artist_canonical_name=True, music_metadata_to_simplified=True,
+                  music_scraping_policies={'tags':'overwrite','cover':'skip','lyrics':'skip'})
+    configure(config, root / 'cache')
+    os.link(source, root / 'song.wav')
+    before = source.read_bytes()
+    calls = []
+    def artists(_self, name, **_kwargs):
+        calls.append(name)
+        return [MusicArtistInfo(media_source=MediaSource.MusicBrainz, media_id='artist', name='Canonical Artist', aliases=['歌手'])]
+    monkeypatch.setattr(catalog.MusicBrainzModule, 'search_music_artist_aliases', artists)
+    monkeypatch.setattr(catalog.MusicBrainzModule, 'music_artist', lambda *_: None)
+    monkeypatch.setattr(catalog, 'recognize', lambda *_: (AudioMetadataHelper.read(source), MusicInfo(title='原曲名', artists=['歌手'], album='专辑')))
+    row = operations.preview(config, {'paths':['song.wav']})['items'][0]
+    assert row['success'], row
+    assert row['metadata']['artists'] == ['Canonical Artist']
+    assert row['metadata']['album_artist'] == 'Canonical Artist'
+    assert source.read_bytes() == before and (root / 'song.wav').samefile(source)
+    row2 = operations.preview(config, {'paths':['song.wav']})['items'][0]
+    assert row2['metadata']['artists'] == ['Canonical Artist'] and calls == ['歌手']
+    assert operations.execute(config, {'item':row,'operation':'rescrape','execution_id':'aacd-dec01'})['success']
+    assert source.read_bytes() == before and not (root / 'song.wav').samefile(source)
+    manual = operations.preview(config, {'operation':'edit','paths':['song.wav'],'metadata':{'artists':['自定义名称']}})['items'][0]
+    assert manual['success'] and manual['metadata']['artists'] == ['自定义名称']
+    assert calls == ['歌手']
+
+
+def test_selected_new_tags_replace_old_values_only_after_confirmation(fixture):
+    from etk_music.models import MusicInfo
+    config, source, root = fixture
+    assert AudioMetadataHelper.write(source, MusicInfo(title='The Boys', artists=['Girls’ Generation'], album='The Boys'))
+    os.link(source, root / 'song.wav')
+    original = source.read_bytes()
+    row = operations.preview(config, {'operation':'edit','paths':['song.wav'],
+        'metadata':{'title':'THE BOYS','artists':['少女时代'],'album':'The Boys'}})['items'][0]
+    assert row['success'] and row['before']['title'] == 'The Boys'
+    assert row['metadata']['title'] == 'THE BOYS'
+    assert (root / 'song.wav').samefile(source) and source.read_bytes() == original
+    assert operations.execute(config, {'item':row,'operation':'edit','execution_id':'aacd-dec02'})['success']
+    saved = library.inspect(config, 'song.wav')
+    assert saved['title'] == 'THE BOYS' and saved['artists'] == ['少女时代'] and saved['album'] == 'The Boys'
+    assert source.read_bytes() == original and not (root / 'song.wav').samefile(source)
+    tags = AudioMetadataHelper._readable_tags(AudioMetadataHelper._open_audio(root / 'song.wav').tags)
+    assert AudioMetadataHelper._values(tags, 'title') == ['THE BOYS']
+    assert AudioMetadataHelper._values(tags, 'artist') == ['少女时代']

@@ -2,7 +2,7 @@
 
 界面基于 [MoviePilot-Frontend v3](https://github.com/jxxghp/MoviePilot-Frontend/tree/v3) 的原生 Vue/Vuetify 组件、布局样式、主题定制器和玻璃运行时，保留 ETK 名称、Logo 和业务功能。
 
-上游版本：**3.2.6**，提交 `609ea05eac7efc7c2cb31edcf5364d26c9c592f1`。Vuetify 固定为上游使用的 **3.7.3**。复制的代码保留 MIT 来源标记，许可证位于 [third-party/MoviePilot-LICENSE](third-party/MoviePilot-LICENSE)。
+初始移植版本：**3.2.6**，提交 `609ea05eac7efc7c2cb31edcf5364d26c9c592f1`；现有功能增量同步至 **3.2.19** 后续提交 `d7f9eca0`。Vuetify 固定为上游使用的 **3.7.3**。复制的代码保留 MIT 来源标记，许可证位于 [third-party/MoviePilot-LICENSE](third-party/MoviePilot-LICENSE)。
 
 ## 开发和验证
 
