@@ -2509,7 +2509,7 @@ class MusicBrainzModule(_ModuleBase):
             return None
         payload = self._request_json(
             f"/artist/{media_id}",
-            params={"inc": "url-rels+genres+tags+aliases", "fmt": "json"},
+            params={"inc": "url-rels+genres+tags+aliases+artist-rels", "fmt": "json"},
         )
         return self._artist_to_info(payload, include_raw=True) if payload else None
 

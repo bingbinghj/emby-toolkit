@@ -1192,3 +1192,55 @@ def test_selected_new_tags_replace_old_values_only_after_confirmation(fixture):
     tags = AudioMetadataHelper._readable_tags(AudioMetadataHelper._open_audio(root / 'song.wav').tags)
     assert AudioMetadataHelper._values(tags, 'title') == ['THE BOYS']
     assert AudioMetadataHelper._values(tags, 'artist') == ['少女时代']
+
+
+def test_local_album_common_artist_is_previewed_without_changing_song_credits(fixture, monkeypatch):
+    from etk_music.models import MusicInfo
+    config, source, root = fixture
+    originals = []
+    paths = []
+    for index, artists in enumerate([['Artist A'], ['Artist A&Artist B']], 1):
+        seed = source.with_name(f'{index}.wav')
+        shutil.copyfile(source, seed)
+        assert AudioMetadataHelper.write(seed, MusicInfo(title=f'Song {index}', artists=artists, album='Record', track_number=index))
+        path = root / 'Record' / f'{index}.wav'
+        path.parent.mkdir(exist_ok=True)
+        os.link(seed, path)
+        originals.append((seed, seed.read_bytes()))
+        paths.append(str(path.relative_to(root)))
+    monkeypatch.setattr(operations, 'recognize_group', lambda *_: ({}, {}))
+    monkeypatch.setattr(operations.catalog, 'recognize', lambda path, *_: (AudioMetadataHelper.read(path), MusicInfo.from_meta(AudioMetadataHelper.read(path))))
+    rows = operations.preview(config, {'paths': paths})['items']
+    assert all(row['success'] for row in rows), rows
+    assert [row['metadata']['album_artist'] for row in rows] == ['Artist A', 'Artist A']
+    assert [row['metadata']['title'] for row in rows] == ['Song 1', 'Song 2']
+    assert [row['metadata']['artists'] for row in rows] == [['Artist A'], ['Artist A&Artist B']]
+    assert all(row['metadata']['field_sources']['album_artist'] == 'album_tags' for row in rows)
+    assert all(seed.read_bytes() == data for seed, data in originals)
+    for path, (seed, _) in zip(paths, originals):
+        assert (root / path).samefile(seed)
+    assert operations.execute(config, {'item':rows[1], 'operation':'rescrape', 'execution_id':'dec04-a1b0'})['success']
+    saved = AudioMetadataHelper.read(root / paths[1])
+    assert saved.album_artist == 'Artist A' and saved.artists == ['Artist A&Artist B']
+    assert all(seed.read_bytes() == data for seed, data in originals)
+    assert not (root / paths[1]).samefile(originals[1][0])
+
+
+@pytest.mark.parametrize('artists,albums,album_artist,secondary,expected', [
+    ([['A'], ['A&B']], ['Record', 'Record'], None, [], 'A'),
+    ([['A&B'], ['A&C']], ['Record', 'Record'], None, [], 'A'),
+    ([['A'], ['B']], ['Record', 'Record'], None, [], None),
+    ([['A&B'], ['A&B']], ['Record', 'Record'], None, [], None),
+    ([['A']], ['Record'], None, [], None),
+    ([['A'], []], ['Record', 'Record'], None, [], None),
+    ([['A'], ['A']], ['Record', 'Other'], None, [], None),
+    ([['A'], ['A']], ['Record', 'Record'], 'Explicit Artist', [], None),
+    ([['A'], ['A']], ['Record', 'Record'], None, ['Compilation'], None),
+    ([['群星'], ['Various Artists']], ['Record', 'Record'], None, [], None),
+])
+def test_local_album_common_artist_requires_unambiguous_evidence(artists, albums, album_artist, secondary, expected):
+    from etk_music.album import local_album_artist
+    metas = [MetaMusic(title='Song', artists=credits, album=album) for credits, album in zip(artists, albums)]
+    metas[0].album_artist = album_artist
+    metas[0].secondary_types = secondary
+    assert local_album_artist(metas[0], metas, 'Record') == expected

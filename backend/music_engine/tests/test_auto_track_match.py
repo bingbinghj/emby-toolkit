@@ -12,6 +12,34 @@ from etk_music.musicbrainz import MusicBrainzModule
 from etk_music import runtime
 
 
+def test_seoul_single_release_requires_album_identity_and_explicit_duration_override(tmp_path, monkeypatch):
+    """回放实际 Seoul 的 220/230 秒差异；不隐式放宽严格预览。"""
+    from etk_music.album import recognize_group
+    from etk_music import catalog
+    group_id = '98711226-5405-4517-9708-6fbd232b0c17'
+    recording_id = '47a6574c-93c7-476a-98e3-39b5ed109b0d'
+    track = MusicInfo(media_source=MediaSource.MusicBrainz, media_id=recording_id,
+                      title='Seoul (서울시홍보송)', artists=['Girls’ Generation', 'SUPER JUNIOR'],
+                      track_number=1, disc_number=1, duration=230)
+    album = MusicAlbumInfo(media_source=MediaSource.MusicBrainz, media_id=group_id,
+                          title='Seoul (서울시 홍보송)', album_type='Single', tracks=[track])
+    calls = []
+    def detail(source, identity, kind, release):
+        calls.append((identity, kind))
+        return album if identity == group_id and kind == 'album' else None
+    monkeypatch.setattr(catalog, 'detail', detail)
+    meta = MetaMusic(title='Seoul', artists=['SUPER JUNIOR;少女时代'], album='SEOUL', track_number=1, duration=220)
+    path = tmp_path / 'Seoul.flac'
+    selection = {'media_source':'musicbrainz', 'media_id':group_id, 'music_type':'album'}
+    with pytest.raises(ValueError, match='不能唯一对位'):
+        recognize_group([path], [meta], ['musicbrainz'], selection)
+    mapped, _ = recognize_group([path], [meta], ['musicbrainz'], selection, track_match='ignore_duration')
+    assert mapped[str(path.resolve())].media_id == recording_id
+    assert mapped[str(path.resolve())].title == track.title
+    assert all(kind == 'album' for _, kind in calls)
+    assert not path.exists()
+
+
 @pytest.mark.parametrize('policy,matched', [('strict', False), ('fallback_ignore_duration', True), ('ignore_duration', True), ('sequential', False)])
 def test_automatic_group_uses_saved_policy_and_manual_choice_stays_explicit(tmp_path, monkeypatch, policy, matched):
     from etk_music.album import recognize_group

@@ -57,6 +57,10 @@ class Cache:
             rows = db.execute("SELECT key,value FROM entries WHERE region=? AND expires>?", (self.region, time.time())).fetchall()
         return [(key, json.loads(value)) for key, value in rows]
 
+    def count(self):
+        with connection() as db:
+            return db.execute("SELECT COUNT(*) FROM entries WHERE region=? AND expires>?", (self.region, time.time())).fetchone()[0]
+
 
 def cached(maxsize=1024, ttl=3600, region=None, skip_none=False, skip_empty=False, empty_ttl=None, empty_if=None, shared_key=None, **_):
     def decorate(function):

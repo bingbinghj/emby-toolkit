@@ -15,7 +15,7 @@ from .audio import AudioMetadataHelper, capture_audio_metadata, clean_tag_text
 from .models import MusicInfo, MusicLyrics
 from .meta import MetaMusic
 from .matching import music_tags_are_usable
-from .album import recognize_group, _preserve_music_image_tags, _merge_music_album_metadata
+from .album import recognize_group, _preserve_music_image_tags, _merge_music_album_metadata, local_album_artist
 from .evidence import _merge_music_audio_quality
 from .observation import music_recognition_is_blocked
 from .runtime import get_runtime_setting
@@ -189,6 +189,12 @@ def preview(config, body):
                 info.cover_url = album_info.cover_url
                 info.raw_data = album_info.raw_data
             if operation != "edit":
+                if not selected and not info.media_id and not info.album_artist:
+                    peers = [evidence[name][2] for name in groups[group_keys[relative]]]
+                    artist = local_album_artist(meta, peers, Path(library.album_directory(relative)).name)
+                    if artist:
+                        info.album_artist = artist
+                        info.field_sources["album_artist"] = "album_tags"
                 info = _merge_music_audio_quality(info, meta)
                 info = catalog.with_credit_aliases(info)
                 if artist_names is None:

@@ -30,7 +30,7 @@ function goArtistDetail(){if(props.artist?.media_id && props.artist.media_source
                   </VAvatar>
                 </div>
                 <div class="music-artist-card-kind text-caption">{{ '艺术家' }}</div>
-                <div class="music-artist-card-name w-full truncate text-center font-semibold">{{ props.artist?.name }}</div>
+                <div class="music-artist-card-name w-full truncate text-center font-semibold" :title="props.artist?.name">{{ props.artist?.name }}</div>
                 <div class="music-artist-card-subtitle overflow-hidden whitespace-normal text-center text-sm text-ellipsis line-clamp-2">
                   {{ subtitle }}
                 </div>
@@ -45,6 +45,7 @@ function goArtistDetail(){if(props.artist?.media_id && props.artist.media_source
 
 <style scoped>
 .music-artist-card-hover-area {
+  container-type: inline-size;
   inline-size: 100%;
 }
 
@@ -65,7 +66,7 @@ function goArtistDetail(){if(props.artist?.media_id && props.artist.media_source
 }
 
 .music-artist-card-kind {
-  color: var(--mp-faint);
+  color: var(--mp-muted-fg);
 }
 
 .music-artist-card-name {
@@ -74,5 +75,22 @@ function goArtistDetail(){if(props.artist?.media_id && props.artist.media_source
 
 .music-artist-card-subtitle {
   color: var(--mp-muted-fg);
+}
+/* 移动端三列窄卡缩放头像与文字，避免 100px 头像撑出卡片内边距。 */
+@container (width < 136px) {
+  .music-artist-card-avatar {
+    block-size: 72px !important;
+    inline-size: 72px !important;
+  }
+
+  .music-artist-card-name {
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+
+  .music-artist-card-subtitle {
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
 }
 </style>

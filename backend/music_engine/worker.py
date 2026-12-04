@@ -136,6 +136,7 @@ def _dispatch(request):
         with use_music_cue(body.get("item", {}).get("music_cue_enable")):
             return operations.execute(config, body)
     if action=="cache":
+        from etk_music.cache import Cache
         module = catalog.provider("musicbrainz")
         if body.get("clear"):
             module.music_cache_clear()
@@ -145,7 +146,7 @@ def _dispatch(request):
         elif body.get("key"):
             if not module.music_cache_delete(body["key"]):
                 raise ValueError("音乐识别缓存不存在")
-        return {"items": module.music_cache_items()}
+        return {"items": module.music_cache_items(), "request_cache_count": Cache(region="musicbrainz:http:v2").count()}
     raise ValueError("未知音乐操作")
 
 

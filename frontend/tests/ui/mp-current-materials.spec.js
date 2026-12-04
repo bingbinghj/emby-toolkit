@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.js';
+import { measureReadingContrast } from './reading-contrast.js';
 
 // MP v3 dbbad909 and the test server's style-B4Ycg3oZ.css use these same scales.
 const scales = { none: [8, 8, 8, 10], small: [12, 12, 10, 14], default: [20, 16, 14, 22], large: [24, 20, 16, 26], extra: [28, 24, 18, 30] };
@@ -16,11 +17,20 @@ for (const glassEnabled of [false, true]) {
       const chip = page.getByRole('button', { name: `${title}，查看${title}记录详情`, exact: true });
       const colors = await chip.evaluate((element, color) => {
         const style = getComputedStyle(element);
+        // MP 浅色语义前景已改为混色，按 token 验证红/绿身份及可读性。
+        const probe = document.createElement('span');
+        probe.style.color = `var(--mp-${color === 'error' ? 'destructive' : color}-fg)`;
+        element.append(probe);
+        const expected = getComputedStyle(probe).color;
+        probe.remove();
         return { actual: style.color, text: getComputedStyle(element.querySelector('.v-chip__content')).color,
-          expected: `rgb(${style.getPropertyValue(`--v-theme-${color}`).trim().split(/[\s,]+/).join(', ')})` };
+          expected };
       }, color);
       expect(colors.actual).toBe(colors.expected);
       expect(colors.text).toBe(colors.expected);
+      for (const reading of await measureReadingContrast(page, [{ role: `${title}状态`, locator: chip.locator('.v-chip__content') }])) {
+        expect(reading.contrast, reading.role).toBeGreaterThanOrEqual(4.5);
+      }
     }
     await page.getByRole('button', { name: '失败，查看失败记录详情', exact: true }).click();
     const dialog = page.getByTestId('organize-detail-dialog');

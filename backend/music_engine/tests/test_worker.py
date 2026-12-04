@@ -21,7 +21,20 @@ def test_worker_json_protocol(tmp_path):
     request = {'action':'cache', 'body':{}, 'config':{}, 'cache_dir':str(tmp_path/'cache')}
     result = subprocess.run([sys.executable, '-B', str(WORKER)], input=json.dumps(request), text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {'success':True, 'data':{'items':[]}}
+    assert json.loads(result.stdout) == {'success':True, 'data':{'items':[], 'request_cache_count':0}}
+
+
+def test_empty_recognition_list_still_reports_musicbrainz_request_cache(tmp_path):
+    from worker import dispatch
+    from etk_music.cache import Cache
+    request = {'action':'cache', 'body':{}, 'config':{}, 'cache_dir':str(tmp_path/'cache')}
+    assert dispatch(request) == {'items':[], 'request_cache_count':0}
+    Cache(region='musicbrainz:http:v2').set('album', {'value':{'id':'album'}})
+    Cache(region='musicbrainz:http:v2').set('expired', {'value':{}}, ttl=-1)
+    Cache(region='covers').set('cover', {'data':'保留封面'})
+    assert dispatch(request) == {'items':[], 'request_cache_count':1}
+    assert dispatch({**request, 'body':{'clear':True}}) == {'items':[], 'request_cache_count':0}
+    assert Cache(region='covers').get('cover') == {'data':'保留封面'}
 
 
 @pytest.mark.parametrize('source', ['netease', 'gd_netease'])

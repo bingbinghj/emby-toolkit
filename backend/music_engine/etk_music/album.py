@@ -15,6 +15,27 @@ from .recognition import unique_music_match, recognize_music_sources
 from .observation import report_music_recognition
 from .types import MediaSource, MUSIC_ENTITY_ALBUM, MUSIC_ENTITY_RECORDING
 
+
+def local_album_artist(meta, peers, directory):
+    """沿用 MP 1fc4bfe57：缺少专辑署名时只采用同专辑曲目的唯一共同艺人。"""
+    from .artistnames import is_collective_music_artist, split_music_artist_credit
+    if meta.album_artist or "Compilation" in meta.secondary_types:
+        return None
+    parsed = MetaMusic.parse_album_dir(directory)
+    if (is_collective_music_artist(parsed.get("artist") or "")
+            and music_text_key(parsed.get("album")) == music_text_key(meta.album)):
+        return None
+    tracks = [peer for peer in peers if not meta.album or not peer.album
+              or music_text_key(peer.album) == music_text_key(meta.album)]
+    if len(tracks) < 2:
+        return None
+    credits = [{music_text_key(name): name for credit in peer.artists
+                for name in split_music_artist_credit(credit or "")
+                if music_text_key(name) and not is_collective_music_artist(name)} for peer in tracks]
+    common = set(credits[0]).intersection(*(set(names) for names in credits[1:]))
+    return credits[0][next(iter(common))] if len(common) == 1 else None
+
+
 def _verified_source_album(
         albums: list[MusicAlbumInfo],
         meta: MetaMusic,
